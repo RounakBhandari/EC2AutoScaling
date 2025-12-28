@@ -1,9 +1,441 @@
-<h1>EC2 Details</h1>
-<p>Served by Load balancer new</p>
-<pre>
-ID: {{INSTANCE_ID}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cosmic Particle Simulation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0015 0%, #1a0033 50%, #0f001a 100%);
+            color: #fff;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(10, 0, 30, 0.85);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(147, 51, 234, 0.5);
+            border-radius: 15px;
+            padding: 25px;
+            max-width: 400px;
+            box-shadow: 0 8px 32px rgba(147, 51, 234, 0.3);
+            pointer-events: auto;
+            animation: fadeIn 1s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #a855f7, #ec4899);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            color: #c084fc;
+            font-size: 14px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        pre {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 3px solid #a855f7;
+            font-size: 13px;
+            line-height: 1.8;
+            color: #e9d5ff;
+            font-family: 'Courier New', monospace;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(10, 0, 30, 0.85);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(147, 51, 234, 0.5);
+            border-radius: 15px;
+            padding: 20px 30px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            box-shadow: 0 8px 32px rgba(147, 51, 234, 0.3);
+            pointer-events: auto;
+        }
+
+        button {
+            background: linear-gradient(135deg, #7c3aed, #a855f7);
+            border: none;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(124, 58, 237, 0.6);
+            background: linear-gradient(135deg, #8b5cf6, #c084fc);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .slider-group label {
+            font-size: 12px;
+            color: #c084fc;
+            font-weight: 500;
+        }
+
+        input[type="range"] {
+            width: 120px;
+            pointer-events: auto;
+        }
+
+        .stats {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(10, 0, 30, 0.85);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(147, 51, 234, 0.5);
+            border-radius: 15px;
+            padding: 20px;
+            font-size: 14px;
+            color: #e9d5ff;
+            pointer-events: auto;
+        }
+
+        .stats div {
+            margin: 8px 0;
+        }
+
+        .stat-label {
+            color: #a855f7;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="overlay">
+        <div class="info-panel">
+            <h1>EC2 Details</h1>
+            <p class="subtitle">Served by Load balancer new</p>
+            <pre>ID: {{INSTANCE_ID}}
 Type: {{INSTANCE_TYPE}}
 AZ: {{AVAILABILITY_ZONE}}
 Private IP: {{LOCAL_IPV4}}
-Public IP: {{PUBLIC_IPV4}}
-</pre>
+Public IP: {{PUBLIC_IPV4}}</pre>
+        </div>
+
+        <div class="stats">
+            <div><span class="stat-label">Particles:</span> <span id="particleCount">0</span></div>
+            <div><span class="stat-label">Gravity Wells:</span> <span id="wellCount">0</span></div>
+            <div><span class="stat-label">FPS:</span> <span id="fps">60</span></div>
+        </div>
+
+        <div class="controls">
+            <button id="clearBtn">Clear All</button>
+            <button id="explosionBtn">Big Bang</button>
+            <div class="slider-group">
+                <label>Gravity</label>
+                <input type="range" id="gravitySlider" min="10" max="200" value="100">
+            </div>
+            <div class="slider-group">
+                <label>Particles</label>
+                <input type="range" id="particleSlider" min="1" max="10" value="3">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let particles = [];
+        let gravityWells = [];
+        let gravityStrength = 100;
+        let particleSpawnRate = 3;
+        let frameCount = 0;
+        let lastTime = performance.now();
+        let fps = 60;
+
+        class Particle {
+            constructor(x, y, vx, vy, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx || 0;
+                this.vy = vy || 0;
+                this.life = 1;
+                this.maxLife = 200 + Math.random() * 200;
+                this.age = 0;
+                this.size = 2 + Math.random() * 3;
+                this.color = color || `hsl(${Math.random() * 60 + 250}, 80%, 60%)`;
+                this.trail = [];
+            }
+
+            update() {
+                gravityWells.forEach(well => {
+                    const dx = well.x - this.x;
+                    const dy = well.y - this.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (dist > 1) {
+                        const force = (well.mass * gravityStrength) / (dist * dist);
+                        const angle = Math.atan2(dy, dx);
+                        this.vx += Math.cos(angle) * force;
+                        this.vy += Math.sin(angle) * force;
+                    }
+                });
+
+                this.vx *= 0.99;
+                this.vy *= 0.99;
+
+                this.x += this.vx;
+                this.y += this.vy;
+
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > 15) {
+                    this.trail.shift();
+                }
+
+                this.age++;
+                this.life = 1 - (this.age / this.maxLife);
+
+                if (this.x < 0 || this.x > canvas.width || 
+                    this.y < 0 || this.y > canvas.height || 
+                    this.life <= 0) {
+                    return false;
+                }
+
+                return true;
+            }
+
+            draw() {
+                ctx.save();
+                
+                ctx.globalAlpha = this.life * 0.3;
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                this.trail.forEach((point, i) => {
+                    if (i === 0) ctx.moveTo(point.x, point.y);
+                    else ctx.lineTo(point.x, point.y);
+                });
+                ctx.stroke();
+
+                ctx.globalAlpha = this.life;
+                const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size * 2);
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size * 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        class GravityWell {
+            constructor(x, y, mass) {
+                this.x = x;
+                this.y = y;
+                this.mass = mass || 1;
+                this.radius = 20 + mass * 15;
+                this.pulsePhase = Math.random() * Math.PI * 2;
+                this.color = `hsl(${Math.random() * 60 + 270}, 70%, 60%)`;
+            }
+
+            draw() {
+                this.pulsePhase += 0.05;
+                const pulse = Math.sin(this.pulsePhase) * 0.3 + 1;
+
+                ctx.save();
+                
+                ctx.globalAlpha = 0.4;
+                const gradient = ctx.createRadialGradient(
+                    this.x, this.y, 0,
+                    this.x, this.y, this.radius * pulse * 2
+                );
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(0.5, 'rgba(147, 51, 234, 0.2)');
+                gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * pulse * 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.globalAlpha = 1;
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius * pulse, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+        }
+
+        function spawnParticles(x, y, count, speed = 1) {
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+                const velocity = (Math.random() * 2 + 1) * speed;
+                const vx = Math.cos(angle) * velocity;
+                const vy = Math.sin(angle) * velocity;
+                particles.push(new Particle(x, y, vx, vy));
+            }
+        }
+
+        function createExplosion(x, y) {
+            const colors = ['#a855f7', '#ec4899', '#8b5cf6', '#c084fc', '#f472b6'];
+            for (let i = 0; i < 200; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const velocity = Math.random() * 8 + 2;
+                const vx = Math.cos(angle) * velocity;
+                const vy = Math.sin(angle) * velocity;
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                particles.push(new Particle(x, y, vx, vy, color));
+            }
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(10, 0, 30, 0.15)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            gravityWells.forEach(well => well.draw());
+
+            particles = particles.filter(particle => {
+                const alive = particle.update();
+                if (alive) particle.draw();
+                return alive;
+            });
+
+            frameCount++;
+            if (frameCount % 20 === 0) {
+                const now = performance.now();
+                fps = Math.round(1000 / (now - lastTime) * 20) / 20;
+                lastTime = now;
+                
+                document.getElementById('particleCount').textContent = particles.length;
+                document.getElementById('wellCount').textContent = gravityWells.length;
+                document.getElementById('fps').textContent = fps;
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        canvas.addEventListener('click', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            if (e.shiftKey) {
+                gravityWells.push(new GravityWell(x, y, 1.5));
+            } else {
+                gravityWells.push(new GravityWell(x, y, 1));
+                spawnParticles(x, y, particleSpawnRate * 10);
+            }
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (e.buttons === 1 && !e.shiftKey) {
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                spawnParticles(x, y, particleSpawnRate);
+            }
+        });
+
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            particles = [];
+            gravityWells = [];
+        });
+
+        document.getElementById('explosionBtn').addEventListener('click', () => {
+            createExplosion(canvas.width / 2, canvas.height / 2);
+            gravityWells.push(new GravityWell(canvas.width / 2, canvas.height / 2, 2));
+        });
+
+        document.getElementById('gravitySlider').addEventListener('input', (e) => {
+            gravityStrength = parseInt(e.target.value);
+        });
+
+        document.getElementById('particleSlider').addEventListener('input', (e) => {
+            particleSpawnRate = parseInt(e.target.value);
+        });
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        gravityWells.push(new GravityWell(canvas.width / 2, canvas.height / 2, 2));
+        createExplosion(canvas.width / 2, canvas.height / 2);
+
+        animate();
+    </script>
+</body>
+</html>
